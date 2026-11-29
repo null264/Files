@@ -29,11 +29,19 @@ namespace Files.App.ViewModels.Previews
 {
 	public sealed partial class ShellPreviewViewModel : BasePreviewModel
 	{
+		// Only one preview handler is created at a time: scrolling through files can otherwise start several
+		// document applications at once, which is what makes a laptop crawl.
+		static readonly SemaphoreSlim HandlerCreationGate = new(1, 1);
+
+		// A large document can hold the gate for a long time, so a later preview does not wait for it forever.
+		static readonly TimeSpan HandlerCreationGateTimeout = TimeSpan.FromSeconds(10);
+
 		// Fields
 
 		ContentExternalOutputLink? _contentExternalOutputLink;
 		UIElement? _presenter;
 		PreviewHandler? _previewHandler;
+		ShellPreviewHost? _host;
 		ID3D11Device? _d3d11Device;
 		ID3D11DeviceContext? _d3d11DeviceContext;
 		IDCompositionDevice? _dCompositionDevice;
@@ -389,6 +397,11 @@ namespace Files.App.ViewModels.Previews
 			else
 				App.Logger.LogInformation($"ShellPreview.UnloadPreview: HWND=, Item={LogPathHelper.RedactPath(Item?.ItemPath)}");
 
+			FreeWindowClassName();
+		}
+
+		private unsafe void FreeWindowClassName()
+		{
 			if (_pszClassName is not null)
 			{
 				PInvoke.UnregisterClass(_pszClassName, PInvoke.GetModuleHandle(default(PWSTR)));
